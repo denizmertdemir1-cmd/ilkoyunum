@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Standoff 2: Gerçek Karakterler Poligonu</title>
+    <style>
+        body {
+            background-color: #0f141c;
+            color: #ece8e1;
+            font-family: sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 10px;
+            user-select: none;
+        }
+        h1 { color: #ff9800; margin-bottom: 5px; text-shadow: 0 0 10px rgba(255,152,0,0.3); }
+        canvas {
+            background-color: #1a222d;
+            border: 3px solid #ff9800;
+            display: block;
+            margin: 10px auto;
+            box-shadow: 0 0 30px rgba(0,0,0,0.7);
+            cursor: crosshair;
+        }
+        .hud-panel {
+            background-color: #161b22;
+            padding: 12px;
+            max-width: 850px;
+            margin: 0 auto;
+            border-radius: 6px;
+            border: 1px solid #30363d;
+            display: flex;
+            justify-content: space-around;
+            font-size: 16px;
+            align-items: center;
+        }
+        .aktif { color: #4caf50; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h1>STANDOFF 2: KARAKTERLİ SAVAŞ ARENASI</h1>
+    <div class="hud-panel">
+        <div><b>Skorun:</b> <span id="skorYazisi" style="color:#4caf50; font-size:20px; font-weight:bold;">0</span></div>
+        <div><b>Mevcut Ekipman:</b> <span id="silahYazisi" class="aktif">AKM TÜFEĞİ (Uzun Namlulu)</span></div>
+        <div><b>Klavye:</b> W,A,S,D (Yürüme) | 1 (AKM) | 2 (Karambit) | <b>Fare:</b> Sol Tık (Ateş)</div>
+    </div>
+
+    <canvas id="oyunSahasi" width="850" height="500"></canvas>
+
+    <script>
+        const canvas = document.getElementById("oyunSahasi");
+        const ctx = canvas.getContext("2d");
+
+        let oyuncu = { x: 425, y: 250, r: 20, hiz: 4, ekipman: "akm", fareX: 0, fareY: 0 };
+        let botlar = [];
+        let skor = 0;
+        let tuslar = {};
+        let bicakSallama = 0;
+
+        // Klavye ve Fare Dinleyicileri
+        window.addEventListener("keydown", e => {
+            tuslar[e.code] = true;
+            if (e.code === "Digit1") {
+                oyuncu.ekipman = "akm";
+                document.getElementById("silahYazisi").innerText = "AKM TÜFEĞİ (Uzun Namlulu)";
+                document.getElementById("silahYazisi").style.color = "#4caf50";
+            }
+            if (e.code === "Digit2") {
+                oyuncu.ekipman = "bicak";
+                document.getElementById("silahYazisi").innerText = "KARAMBİT BIÇAK (Neon Turuncu)";
+                document.getElementById("silahYazisi").style.color = "#ff9800";
+            }
+        });
+        window.addEventListener("keyup", e => tuslar[e.code] = false);
+        
+        canvas.addEventListener("mousemove", e => {
+            const rect = canvas.getBoundingClientRect();
+            oyuncu.fareX = e.clientX - rect.left;
+            oyuncu.fareY = e.clientY - rect.top;
+        });
+
+        // BOT ÜRETME (Terörist Karakterler)
+        function botUret() {
+            botlar.push({
+                x: Math.random() * 750 + 50,
+                y: Math.random() * 400 + 50,
+                r: 20,
+                hizX: (Math.random() - 0.5) * 3,
+                hizY: (Math.random() - 0.5) * 3
+            });
+        }
+        // Başlangıçta 5 bot gönder
+        for(let i=0; i<5; i++) { botUret(); }
+
+        // OYUNCU ÇİZİCİ (Anti-Terörist / Özel Harekat Askeri)
+        function oyuncuCiz(x, y, aci) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(aci);
+
+            // Mavi Asker Gövdesi ve Kaskı
+            ctx.fillStyle = "#1e3d59"; // Askeri Mavi Üniforma
+            ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
+            
+            ctx.fillStyle = "#17b978"; // Yeşil Taktik Kask
+            ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
+
+            // Siyah Taktik Gözlükler
+            ctx.fillStyle = "#111";
+            ctx.fillRect(5, -8, 6, 4);
+            ctx.fillRect(5, 4, 6, 4);
+
+            // Silah Taşıyan Kollar
+            ctx.fillStyle = "#1e3d59";
+            ctx.fillRect(10, -14, 12, 7); // Sağ el
+            ctx.fillRect(5, 7, 10, 7);  // Sol el destek
+
+            // ELİNDEKİ SİLAHI ÇİZ
+            if (oyuncu.ekipman === "akm") {
+                // Uzun AKM Çizimi
+                ctx.fillStyle = "#8b5a2b"; // Ahşap Dipçik ve El Kundağı
+                ctx.fillRect(12, -12, 15, 5);
+                ctx.fillStyle = "#222222"; // Siyah Çelik Gövde
+                ctx.fillRect(27, -13, 20, 7);
+                ctx.fillStyle = "#444"; // Uzun Namlu
+                ctx.fillRect(47, -11, 22, 3);
+                ctx.fillStyle = "#111"; // Muz Şarjör
+                ctx.fillRect(32, -6, 6, 14);
+            } else {
+                // Eğri Karambit Bıçağı Çizimi
+                ctx.save();
+                ctx.rotate(bicakSallama);
+                ctx.fillStyle = "#111"; // Kabza
+                ctx.fillRect(18, -12, 10, 6);
+                ctx.fillStyle = "#ff5500"; // Neon Turuncu Keskin Karambit Namlusu
+                ctx.beginPath();
+                ctx.moveTo(28, -12);
+                ctx.lineTo(43, -15);
+                ctx.lineTo(38, -6);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+            ctx.restore();
+        }
+
+        // DÜŞMAN BOT ÇİZİCİ (Maskeli Terörist)
+        function botCiz(x, y) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            // Karşı Karakter (Kırmızı/Karbon Giysili Terörist)
+            ctx.fillStyle = "#5c0311"; // Koyu Kırmızı Üniforma
+            ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
+            
+            ctx.fillStyle = "#d32f2f"; // Açık Kırmızı Kar Maskesi
+            ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+
+            // Maskedeki Göz Delikleri
+            ctx.fillStyle = "#000";
+            ctx.beginPath(); ctx.arc(6, -4, 2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(6, 4, 2, 0, Math.PI * 2); ctx.fill();
+
+            // Botun Elindeki Silah (Basit Pompalı Tüfek)
+            ctx.fillStyle = "#111";
+            ctx.fillRect(10, -10, 25, 5);
+
+            ctx.restore();
+        }
+
+        // SAVAŞ / ATEŞ ETME SİSTEMİ
+        canvas.addEventListener("mousedown", () => {
+            if (oyuncu.ekipman === "bicak") {
+                bicakSallama = 0.6; // Bıçağı savurma animasyonu
+                setTimeout(() => { bicakSallama = 0; }, 80);
+            }
+
+            botlar.forEach((bot, indeks) => {
+                let dx = oyuncu.fareX - bot.x;
+                let dy = oyuncu.fareY - bot.y;
+                let mesafeFaredenBota = Math.sqrt(dx*dx + dy*dy);
+
+                // Eğer fare imleci düşman teröristin üzerindeyse
+                if (mesafeFaredenBota < bot.r + 5) {
+                    if (oyuncu.ekipman === "akm") {
+                        // AKM ile her mesafeden vurur
+                        botuEle(indeks);
+                    } else if (oyuncu.ekipman === "bicak") {
+                        // Bıçak için yakın mesafe şartı
+                        let odx = oyuncu.x - bot.x;
+                        let ody = oyuncu.y - bot.y;
+                        let oyuncuBotMesafesi = Math.sqrt(odx*odx + ody*ody);
+                        if (oyuncuBotMesafesi < 75) { // Eğer dibindeyse bıçakla
+                            botuEle(indeks);
+                        }
+                    }
+                }
+            });
+        });
+
+        function botuEle(indeks) {
+            botlar.splice(indeks, 1);
+            skor += 10;
+            document.getElementById("skorYazisi").innerText = skor;
+            setTimeout(botUret, 400); // Yarım saniye sonra yeni düşman gelsin
+        }
+
+        // HAREKET VE MANTIK DÖNGÜSÜ
+        function guncelle() {
+            // Oyuncu W,A,S,D Yürüme Sınırları
+            if (tuslar["KeyW"] && oyuncu.y > oyuncu.r) oyuncu.y -= oyuncu.hiz;
+            if (tuslar["KeyS"] && oyuncu.y < canvas.height - oyuncu.r) oyuncu.y += oyuncu.hiz;
+            if (tuslar["KeyA"] && oyuncu.x > oyuncu.r) oyuncu.x -= oyuncu.hiz;
+            if (tuslar["KeyD"] && oyuncu.x < canvas.width - oyuncu.r) oyuncu.x += oyuncu.hiz;
+
+            // Botların Rastgele Gezinmesi ve Çerçeveden Sekmesi
+            botlar.forEach(bot => {
+                bot.x += bot.hizX;
+                bot.y += bot.hizY;
+
+                if (bot.x - bot.r < 0 || bot.x + bot.r > canvas.width) bot.hizX *= -1;
+                if (bot.y - bot.r < 0 || bot.y + bot.r > canvas.height) bot.hizY *= -1;
+            });
+        }
+
+        // EKRANA GRAFİKLERİ ÇİZME
+        function ciz() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Oyuncunun baktığı açıyı fare konumuna göre hesapla
+            let aci = Math.atan2(oyuncu.fareY - oyuncu.y, oyuncu.fareX - oyuncu.x);
+
+            // 1. Mermi Yolu Lazer Çizgisi (Vuruş Hissiyatı)
+            ctx.strokeStyle = oyuncu.ekipman === "akm" ? "rgba(255, 235, 59, 0.25)" : "rgba(255, 85, 0, 0.1)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(oyuncu.x, oyuncu.y);
+            ctx.lineTo(oyuncu.fareX, oyuncu.fareY);
+            ctx.stroke();
+
+            // 2. Düşman Terörist Karakterlerini Çiz
+            botlar.forEach(bot => {
+                botCiz(bot.x, bot.y);
+            });
+
+            // 3. Bizim Özel Harekat Karakterimizi Çiz
+            oyuncuCiz(oyuncu.x, oyuncu.y, aci);
+        }
+
+        function oyunDongusu() {
+            guncelle();
+            ciz();
+            requestAnimationFrame(oyunDongusu);
+        }
+
+        // Oyunu Çalıştır
+        oyunDongusu();
+    </script>
+</body>
+</html>
